@@ -28,7 +28,7 @@ used for forward modelling and for gradient-based inversion.
 ## Installation
 
 ```bash
-git clone https://github.com/gychen-NJU/zdimi.git
+git clone https://github.com/gychen-NJU/zdime.git
 cd zdime
 pip install -e .
 ```
