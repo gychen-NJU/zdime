@@ -160,3 +160,25 @@ A&A **710**, A227 (2026), DOI 10.1051/0004-6361/202659270.
 ## License
 
 MIT (see [LICENSE](LICENSE)).
+
+## Solver API (updated)
+
+```python
+from zdime.inverse import Inverter
+inv = Inverter(model, lmax=10, lam=1e-5, prior_weight=1e-3, atm_mode="log")
+
+# initialise unknowns: zeros / random(seed, scale) / from given alpha
+q, atm = inv.init_params(init="random", seed=0, scale=1.0)
+q, atm = inv.init_params(alpha=alpha0)            # from spherical-harmonic coefficients
+
+# run the solver
+res = inv.solve(data, sig, sel=(3,), optimizer="adamw",
+                iters=300, lr=2e-2, lr_atm=2e-3, scheduler="cosine",
+                lbfgs_steps=0, lbfgs_inner=10, lbfgs_lr=0.5,
+                init="random", seed=0, scale=1.0)
+res["alpha"], res["spectra"], res["hist"], res["chi2"]
+```
+
+`Inverter` constructor: `model, lmax (defaults to model lmax), lam (L2 on q),
+prior_weight (atmosphere prior), atm_mode ("log" or "direct"), atm_ref (prior
+reference values)`.

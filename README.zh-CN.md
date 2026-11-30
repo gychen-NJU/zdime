@@ -107,3 +107,23 @@ loss, chi2, spectra = inv.loss(q, atm, data, sig, [3])   # [3]=仅 V；[0,1,2,3]
 ## 许可证
 
 MIT（见 [LICENSE](LICENSE)）。
+
+## 求解器接口（更新）
+
+```python
+from zdime.inverse import Inverter
+inv = Inverter(model, lmax=10, lam=1e-5, prior_weight=1e-3, atm_mode="log")
+
+# 初始化未知量：zeros / random(seed, scale) / 由给定 alpha 出发
+q, atm = inv.init_params(init="random", seed=0, scale=1.0)
+q, atm = inv.init_params(alpha=alpha0)
+
+# 调用求解器
+res = inv.solve(data, sig, sel=(3,), optimizer="adamw",
+                iters=300, lr=2e-2, lr_atm=2e-3, scheduler="cosine",
+                lbfgs_steps=0, lbfgs_inner=10, lbfgs_lr=0.5,
+                init="random", seed=0, scale=1.0)
+res["alpha"], res["spectra"], res["hist"], res["chi2"]
+```
+
+`Inverter` 构造参数：`model`、`lmax`（默认取模型 lmax）、`lam`（q 的 L2 强度）、`prior_weight`（大气参数先验权重）、`atm_mode`（"log" 或 "direct"）、`atm_ref`（先验参考值）。
