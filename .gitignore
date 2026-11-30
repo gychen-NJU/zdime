@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# environments
+.env
+.venv/
+env/
+environment.yml
+
+# data / outputs
+data/
+runs/
+results/
+figures/*
+!figures/.gitkeep
+*.npz
+*.npy
+*.fits
+*.pkl
+
+# editors / OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# logs
+*.log

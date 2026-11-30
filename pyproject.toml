@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zdime"
+version = "0.1.0"
+description = "Milne-Eddington ZDI forward modelling in PyTorch (built on CuSP)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Guoyin Chen", email = "gychen@smail.nju.edu.cn"}]
+keywords = ["astronomy", "spectropolarimetry", "ZDI", "Milne-Eddington", "stellar magnetism"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Scientific/Engineering :: Astronomy",
+]
+dependencies = ["numpy>=1.24", "scipy>=1.11", "matplotlib>=3.7", "torch>=1.13", "astropy>=5"]
+
+[project.urls]
+Homepage = "https://github.com/gychen-NJU/zdime"
+Repository = "https://github.com/gychen-NJU/zdime"
+
+[tool.setuptools]
+packages = ["zdime"]
+package-dir = {"" = "."}
