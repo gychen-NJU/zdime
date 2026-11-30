@@ -182,3 +182,105 @@ res["alpha"], res["spectra"], res["hist"], res["chi2"]
 `Inverter` constructor: `model, lmax (defaults to model lmax), lam (L2 on q),
 prior_weight (atmosphere prior), atm_mode ("log" or "direct"), atm_ref (prior
 reference values)`.
+
+---
+
+## Usage guide (full)
+
+### 1. Build the model
+
+```python
+from zdime.config import (StarConfig, LineConfig, AtmosphereConfig,
+                          ForwardConfig, GridConfig)
+from zdime.model import ZDIMEForward
+
+model = ZDIMEForward(
+    star=StarConfig(radius_m=6.96e8, period_s=5*86400, inc_deg=60),
+    line=LineConfig(lambda0_nm=630.25, lande_g=2.5, n_lambda=128),
+    atm=AtmosphereConfig(eta0=10.0, S10=1.0, a_damp=0.5),
+    fc=ForwardConfig(lmax=10, phases=tuple(i/50 for i in range(50)),
+                     device="cuda:0"),
+    grid=GridConfig(n_theta=20),
+)
+```
+
+### 2. Create the inverter
+
+```python
+from zdime.inverse import Inverter
+inv = Inverter(model, lmax=10, lam=1e-5, prior_weight=1e-3,
+               atm_mode="log",
+               atm_ref=dict(dld=3.4716e-3, eta0=10.0, S10=1.0, adamp=0.5))
+```
+
+Constructor parameters
+
+| argument | default | meaning |
+| --- | --- | --- |
+| `model` | required | `ZDIMEForward` instance |
+| `lmax` | `model.fc.lmax` | degree used to allocate the `L(L+2)` real parameters (must match the model) |
+| `lam` | `1e-5` | L2 regularisation strength on `q` |
+| `prior_weight` | `1e-3` | weight of the atmosphere prior |
+| `atm_mode` | `"log"` | `"log"` (optimise log of `dld/eta0/S10`) or `"direct"` |
+| `atm_ref` | see above | prior reference values |
+
+### 3. Initialise the unknowns
+
+```python
+q, atm = inv.init_params(init="zeros")                        # alpha = 0
+q, atm = inv.init_params(init="random", seed=0, scale=1.0)    # alpha ~ N(0, 10*scale) G
+q, atm = inv.init_params(alpha=alpha0)                        # given spherical harmonics
+```
+
+| argument | default | meaning |
+| --- | --- | --- |
+| `init` | `"random"` | `"zeros"` or `"random"` |
+| `seed` | `0` | RNG seed for random initialisation |
+| `scale` | `1.0` | std of `q`; `alpha ~ 10*scale` G |
+| `alpha` | `None` | complex coefficients to start from (overrides `init`) |
+| `atmosphere` | `None` | override any of `dld/eta0/S10/adamp` |
+
+### 4. Run the solver
+
+```python
+res = inv.solve(data, sig, sel=(3,),
+                optimizer="adamw", iters=300, lr=2e-2, lr_atm=2e-3,
+                weight_decay=0.0, scheduler="cosine", eta_min=2e-3,
+                init="random", seed=0, scale=1.0)
+res["alpha"], res["spectra"], res["hist"], res["chi2"], res["atm"]
+```
+
+| argument | default | meaning |
+| --- | --- | --- |
+| `data` | required | observed spectra `(P, 4, L)` |
+| `sig` | required | noise per Stokes, `(1, 4, 1)`, broadcastable |
+| `sel` | `(3,)` | which Stokes to fit: `(3,)` V only; `(0,1,2,3)` IQUV |
+| `optimizer` | `"adamw"` | `"adamw"` or `"lbfgs"` |
+| `iters` | `300` | AdamW iterations |
+| `lr` | `2e-2` | learning rate for `q` (alpha) |
+| `lr_atm` | `2e-3` | learning rate for atmosphere parameters |
+| `weight_decay` | `0.0` | AdamW weight decay |
+| `scheduler` | `"cosine"` | `"cosine"` or `None` |
+| `eta_min` | `2e-3` | minimum learning rate of the cosine schedule |
+| `lbfgs_steps` | `0` | LBFGS outer steps (used when `optimizer="lbfgs"`) |
+| `lbfgs_inner` | `10` | max inner iterations per LBFGS step |
+| `lbfgs_lr` | `0.5` | LBFGS step size |
+| `init` / `seed` / `scale` / `alpha` / `atmosphere` | as in step 3 | passed to `init_params` |
+| `callback` | `None` | `callback(it, loss, chi2)` after every step |
+
+### 5. Low-level objective (optional)
+
+```python
+loss, chi2, spectra = inv.loss(q, atm, data, sig, sel=(0,1,2,3))
+alpha = inv.alpha(q)            # real parameters -> complex coefficients
+q = inv.q_from_alpha(alpha)     # inverse mapping
+```
+
+### Notes
+
+- `q` is scaled: `alpha = 10 * q` (G).
+- With `atm_mode="log"` the leaves in `atm` are log values; `res["atm"]` returns
+  physical values while `res["atm_raw"]` returns the optimisation variables.
+- CuSP computes in float32; Q/U at the 1e-7 level are close to numerical noise.
+- Both AdamW and LBFGS have been observed to stall on this non-linear chain;
+  the linearised response-matrix + maximum-entropy route is recommended next.

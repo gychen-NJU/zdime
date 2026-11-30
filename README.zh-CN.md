@@ -127,3 +127,99 @@ res["alpha"], res["spectra"], res["hist"], res["chi2"]
 ```
 
 `Inverter` 构造参数：`model`、`lmax`（默认取模型 lmax）、`lam`（q 的 L2 强度）、`prior_weight`（大气参数先验权重）、`atm_mode`（"log" 或 "direct"）、`atm_ref`（先验参考值）。
+
+---
+
+## 使用说明（完整）
+
+### 1. 构建模型
+
+```python
+from zdime.config import (StarConfig, LineConfig, AtmosphereConfig,
+                          ForwardConfig, GridConfig)
+from zdime.model import ZDIMEForward
+
+model = ZDIMEForward(
+    star=StarConfig(radius_m=6.96e8, period_s=5*86400, inc_deg=60),
+    line=LineConfig(lambda0_nm=630.25, lande_g=2.5, n_lambda=128),
+    atm=AtmosphereConfig(eta0=10.0, S10=1.0, a_damp=0.5),
+    fc=ForwardConfig(lmax=10, phases=tuple(i/50 for i in range(50)), device="cuda:0"),
+    grid=GridConfig(n_theta=20),
+)
+```
+
+### 2. 建立反演器
+
+```python
+from zdime.inverse import Inverter
+inv = Inverter(model, lmax=10, lam=1e-5, prior_weight=1e-3, atm_mode="log",
+               atm_ref=dict(dld=3.4716e-3, eta0=10.0, S10=1.0, adamp=0.5))
+```
+
+| 参数 | 默认 | 含义 |
+| --- | --- | --- |
+| `model` | 必填 | `ZDIMEForward` 实例 |
+| `lmax` | 模型值 | 分配 `L(L+2)` 个实参数的阶数（须与模型一致） |
+| `lam` | `1e-5` | α 的 L2 正则强度 |
+| `prior_weight` | `1e-3` | 大气参数先验权重 |
+| `atm_mode` | `"log"` | `"log"`（对 dld/eta0/S10 取对数优化）或 `"direct"` |
+| `atm_ref` | 见上 | 先验参考值 |
+
+### 3. 初始化未知量
+
+```python
+q, atm = inv.init_params(init="zeros")                        # α = 0
+q, atm = inv.init_params(init="random", seed=0, scale=1.0)    # α ~ N(0, 10·scale) G
+q, atm = inv.init_params(alpha=alpha0)                        # 从给定球谐系数出发
+```
+
+| 参数 | 默认 | 含义 |
+| --- | --- | --- |
+| `init` | `"random"` | `"zeros"` 或 `"random"` |
+| `seed` | `0` | 随机初值种子 |
+| `scale` | `1.0` | `q` 的标准差；α ≈ 10·scale G |
+| `alpha` | `None` | 复数球谐系数（优先于 `init`） |
+| `atmosphere` | `None` | 覆盖 dld/eta0/S10/adamp |
+
+### 4. 运行求解器
+
+```python
+res = inv.solve(data, sig, sel=(3,),
+                optimizer="adamw", iters=300, lr=2e-2, lr_atm=2e-3,
+                weight_decay=0.0, scheduler="cosine", eta_min=2e-3,
+                init="random", seed=0, scale=1.0)
+res["alpha"], res["spectra"], res["hist"], res["chi2"], res["atm"]
+```
+
+| 参数 | 默认 | 含义 |
+| --- | --- | --- |
+| `data` | 必填 | 观测谱 `(P, 4, L)` |
+| `sig` | 必填 | 每 Stokes 噪声 `(1, 4, 1)` |
+| `sel` | `(3,)` | 用哪些 Stokes：`(3,)` 仅 V；`(0,1,2,3)` IQUV |
+| `optimizer` | `"adamw"` | `"adamw"` 或 `"lbfgs"` |
+| `iters` | `300` | AdamW 迭代数 |
+| `lr` | `2e-2` | α 参数学习率 |
+| `lr_atm` | `2e-3` | 大气参数学习率 |
+| `weight_decay` | `0.0` | AdamW 权重衰减 |
+| `scheduler` | `"cosine"` | `"cosine"` 或 `None` |
+| `eta_min` | `2e-3` | cosine 最小学习率 |
+| `lbfgs_steps` | `0` | LBFGS 外层步数 |
+| `lbfgs_inner` | `10` | 每步最大内迭代 |
+| `lbfgs_lr` | `0.5` | LBFGS 步长 |
+| `init` / `seed` / `scale` / `alpha` / `atmosphere` | 同上 | 传给 `init_params` |
+| `callback` | `None` | 每步回调 `callback(it, loss, chi2)` |
+
+### 5. 底层目标函数（可选）
+
+```python
+loss, chi2, spectra = inv.loss(q, atm, data, sig, sel=(0,1,2,3))
+alpha = inv.alpha(q)            # 实参数 → 复系数
+q = inv.q_from_alpha(alpha)     # 反向映射
+```
+
+### 注意
+
+- `q` 有缩放：`alpha = 10 * q`（单位 G）。
+- `atm_mode="log"` 时 `atm` 叶子是 log 值；`res["atm"]` 给物理值，`res["atm_raw"]` 给优化变量。
+- CuSP 为 float32，1e-7 量级的 Q/U 接近数值噪声。
+- AdamW 与 LBFGS 在这条非线性链上都出现过停滞；下一步推荐线性化响应矩阵 + 最大熵。
