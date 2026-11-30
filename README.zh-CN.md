@@ -15,7 +15,7 @@
 ## 安装
 
 ```bash
-git clone https://github.com/gychen-NJU/zdime.git
+git clone https://github.com/gychen-NJU/zdimi.git
 cd zdime
 pip install -e .
 ```
